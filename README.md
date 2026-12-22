@@ -86,6 +86,19 @@ A thesis may arrive as one file, as a PDF + Word pair, or as a folder of parts
 PDF/Word inside it is used when there is one, otherwise the parts are joined in
 reading order. Theses that exist only as scans are listed and skipped.
 
+## Missing supervisors and keywords
+
+```powershell
+npm run api:extract-details                                   # writes reports/supervisors-keywords-<time>.xlsx
+npm run api:extract-details -- --apply <file.xlsx> --dry-run  # shows what would be saved
+npm run api:extract-details -- --apply <file.xlsx> --user <sign-in name>
+```
+
+The first command only reads the database. A librarian checks the Excel file,
+corrects the yellow cells and puts `نعم` in the approval column; only those rows
+are saved. A field that already has a value is never replaced. Like the other
+maintenance scripts, it works on the production database when `.env.local` exists.
+
 ## Admin page
 
 Sign in at `/login`; accounts with the `super_admin`, `admin` or `librarian` role get an **Admin** link.
