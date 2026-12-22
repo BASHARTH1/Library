@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { GeminiService } from '../gemini/gemini.service';
+import { writtenLanguageSql } from '../research/display-title';
 import { SearchService } from '../search/search.service';
 import {
   GENERAL_KNOWLEDGE_SUFFIX,
@@ -312,8 +313,8 @@ export class ChatService {
     if (cached.length > 0) return JSON.parse(cached[0].content) as string[];
 
     const rows = await this.dataSource.query<Array<{ title: string; abstract: string | null; sections: string }>>(
-      `SELECT COALESCE(r.title_ar, r.title_en) AS title,
-              COALESCE(r.abstract_ar, r.abstract_en) AS abstract,
+      `SELECT ${writtenLanguageSql('r', 'title')} AS title,
+              ${writtenLanguageSql('r', 'abstract')} AS abstract,
               COALESCE(string_agg(DISTINCT s.name, ', '), '') AS sections
        FROM research r LEFT JOIN research_sections s ON s.research_id = r.id
        WHERE r.id = $1 AND r.deleted_at IS NULL AND r.status = 'published' GROUP BY r.id`,

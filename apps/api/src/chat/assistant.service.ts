@@ -1,7 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { GeminiService } from '../gemini/gemini.service';
-import { SearchService, type SearchHit } from '../search/search.service';
+import { displayTitle } from '../research/display-title';
+import { SearchService } from '../search/search.service';
 import { detectLanguage, sanitize } from '../gemini/grounding';
 
 export interface FindResult {
@@ -107,15 +108,12 @@ export class AssistantService {
       };
     }
 
-    const title = (hit: SearchHit): string =>
-      (language === 'ar' ? (hit.titleAr ?? hit.titleEn) : (hit.titleEn ?? hit.titleAr)) ?? '';
-
     const candidates = results.hits
       .map((hit, index) =>
         [
           `CANDIDATE ${index + 1}`,
           `id=${hit.id}`,
-          `title="${sanitize(title(hit))}"`,
+          `title="${sanitize(displayTitle(hit))}"`,
           hit.authors.length ? `authors="${sanitize(hit.authors.join(', '))}"` : null,
           hit.publicationYear ? `year=${hit.publicationYear}` : null,
           hit.facultyName ? `faculty="${sanitize(hit.facultyName)}"` : null,
@@ -183,7 +181,7 @@ For every candidate id above, explain in one sentence how it relates to the requ
       interpretation,
       papers: results.hits.map((hit) => ({
         id: hit.id,
-        title: title(hit),
+        title: displayTitle(hit),
         authors: hit.authors,
         year: hit.publicationYear,
         faculty: hit.facultyName,

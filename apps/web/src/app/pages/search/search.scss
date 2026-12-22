@@ -3,6 +3,12 @@
   gap: 0.5rem;
   margin-block-end: 1.25rem;
 }
+.search-bar .select { inline-size: auto; flex: none; }
+@media (max-width: 600px) {
+  .search-bar { flex-wrap: wrap; }
+  .search-bar .input { flex: 1 0 100%; }
+  .search-bar .select { flex: 1; }
+}
 
 .search-layout {
   display: grid;

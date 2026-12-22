@@ -66,7 +66,7 @@ export class ResearchService {
 
   async mostViewed(limit = 8): Promise<unknown[]> {
     return this.dataSource.query(
-      `SELECT r.id, r.title_ar, r.title_en, r.publication_year, r.view_count, f.name_ar AS faculty_name
+      `SELECT r.id, r.title_ar, r.title_en, r.language, r.publication_year, r.view_count, f.name_ar AS faculty_name
        FROM research r LEFT JOIN faculties f ON f.id = r.faculty_id
        WHERE r.deleted_at IS NULL AND r.status='published'
        ORDER BY r.view_count DESC LIMIT $1`, [limit]);

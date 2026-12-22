@@ -38,7 +38,7 @@
       <div class="grid">
         @for (item of latest(); track item.id) {
           <a class="card research-card" [routerLink]="['/research', item.id]">
-            <h3>{{ title(item) }}</h3>
+            <h3 dir="auto">{{ title(item) }}</h3>
             <p class="muted small">
               @if (item.authors?.length) { <span>{{ item.authors!.join('، ') }}</span> · }
               @if (item.faculty_name) { <span>{{ item.faculty_name }}</span> · }
@@ -62,7 +62,7 @@
       } @else {
         <ol class="ranked">
           @for (item of mostViewed(); track item.id) {
-            <li><a [routerLink]="['/research', item.id]">{{ title(item) }}</a>
+            <li><a dir="auto" [routerLink]="['/research', item.id]">{{ title(item) }}</a>
               <span class="muted small"> · {{ item.view_count }} {{ i18n.t('views') }}</span>
             </li>
           }

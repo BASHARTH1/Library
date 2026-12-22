@@ -1,7 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { GeminiService } from '../gemini/gemini.service';
+import { writtenLanguageSql } from '../research/display-title';
 import { queryVariants, relaxedTsQuery } from './arabic-query';
+import { fieldConditions, type SearchField } from './field-match';
 import type { AccessLevel } from '../database/entities';
 
 /**
@@ -98,6 +100,8 @@ export class SearchService {
     isUniversityMember?: boolean;
     isAdmin?: boolean;
     semantic?: boolean;
+    /** Match this part of the record only; without it, everything is searched. */
+    field?: SearchField;
     /** Internal: OR-relax the terms after a strict pass found nothing. */
     relaxed?: boolean;
   }): Promise<{ hits: SearchHit[]; total: number; usedSemantic: boolean; relaxed: boolean; latencyMs: number }> {
@@ -106,7 +110,7 @@ export class SearchService {
     const limit = Math.min(input.limit ?? 20, 100);
     const offset = input.offset ?? 0;
     const levels = this.visibleAccessLevels(input.isUniversityMember ?? false, input.isAdmin ?? false);
-    const useSemantic = (input.semantic ?? true) && query.length > 0;
+    const useSemantic = (input.semantic ?? true) && query.length > 0 && !input.field;
 
     // DOI exact match short-circuits everything.
     const doiMatch = query.match(/\b(10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+)\b/);
@@ -166,6 +170,10 @@ export class SearchService {
     const ilikeAny = (column: string): string =>
       `(${column} ILIKE '%' || ${q} || '%' OR ${column} ILIKE '%' || ${qc} || '%')`;
 
+    // A single-field search relaxes to "any word" like the full-text one does.
+    const field = input.field;
+    const hit = fieldConditions('s', query, push, Boolean(field && input.relaxed));
+
     // Weighted ranking. Component order mirrors spec §5's priority list.
     const sql = `
       WITH scoped AS (
@@ -185,6 +193,7 @@ export class SearchService {
                ts_rank(c.search_vector, ${tsq}) AS chunk_rank
         FROM research_chunks c
         WHERE ${q} <> ''
+          ${field ? 'AND false -- the passage is not what a single-field search matched' : ''}
           AND c.research_id IN (SELECT id FROM scoped)
           AND c.search_vector @@ ${tsq}
         ORDER BY c.research_id, ts_rank(c.search_vector, ${tsq}) DESC
@@ -205,6 +214,16 @@ export class SearchService {
         GROUP BY e.research_id
         ` : `SELECT NULL::uuid AS id, 0::float AS similarity, NULL::text AS chunk_text,
                     NULL::int AS chunk_page, NULL::text AS chunk_section WHERE false`}
+      ),
+      -- Which parts of the record contain the words of the query.
+      field_match AS (
+        SELECT s.id,
+               ${hit.title}      AS title_hit,
+               ${hit.keywords}   AS keywords_hit,
+               ${hit.author}     AS author_hit,
+               ${hit.supervisor} AS supervisor_hit,
+               ${hit.abstract}   AS abstract_hit
+        FROM scoped s
       ),
       -- Author names and aliases are unioned first, then aggregated once:
       -- aggregating a GREATEST() over another aggregate is not valid SQL.
@@ -245,9 +264,11 @@ export class SearchService {
                                OR lower(COALESCE(s.title_en,'')) = lower(${q})) THEN 1.0
              WHEN ${q} <> '' AND (${ilikeAny(`COALESCE(s.title_ar,'')`)}
                                OR ${ilikeAny(`COALESCE(s.title_en,'')`)}) THEN 0.75
+             WHEN fm.title_hit THEN 0.3
              ELSE 0 END AS exact_title_score,
-        COALESCE(am.author_sim, 0)   AS author_score,
-        COALESCE(km.keyword_sim, 0)  AS keyword_score,
+        -- Trigram similarity is low for part of a name, so a word match counts in full.
+        CASE WHEN fm.author_hit OR fm.supervisor_hit THEN 1 ELSE COALESCE(am.author_sim, 0) END AS author_score,
+        CASE WHEN fm.keywords_hit THEN 1 ELSE COALESCE(km.keyword_sim, 0) END AS keyword_score,
         CASE WHEN ${q} <> '' AND (${ilikeAny(`COALESCE(s.abstract_ar,'')`)}
                                OR ${ilikeAny(`COALESCE(s.abstract_en,'')`)}) THEN 0.6 ELSE 0 END AS abstract_score,
         COALESCE(sem.similarity, 0)  AS semantic_score,
@@ -264,6 +285,7 @@ export class SearchService {
         (lc.id IS NOT NULL)                              AS chunk_is_lexical,
         COUNT(*) OVER() AS total_count
       FROM scoped s
+      JOIN field_match fm ON fm.id = s.id
       LEFT JOIN faculties   f  ON f.id = s.faculty_id
       LEFT JOIN departments d  ON d.id = s.department_id
       LEFT JOIN lexical     lx ON lx.id = s.id
@@ -271,9 +293,10 @@ export class SearchService {
       LEFT JOIN semantic    sem ON sem.id = s.id
       LEFT JOIN author_match am ON am.id = s.id
       LEFT JOIN keyword_match km ON km.id = s.id
-      WHERE ${q} = '' OR (
+      WHERE ${q} = '' OR ${field ? `fm.${field}_hit` : `(
             lx.id IS NOT NULL
          OR lc.id IS NOT NULL
+         OR fm.title_hit OR fm.keywords_hit OR fm.author_hit OR fm.supervisor_hit OR fm.abstract_hit
          -- Unrelated Arabic academic text still scores ~0.65 cosine, so a low
          -- threshold here returns the whole corpus. Only a genuinely strong
          -- vector match qualifies a document on semantics alone.
@@ -285,16 +308,17 @@ export class SearchService {
          OR ${ilikeAny(`COALESCE(s.abstract_ar,'')`)}
          OR ${ilikeAny(`COALESCE(s.abstract_en,'')`)}
          ${doiParam ? `OR lower(COALESCE(s.doi,'')) = lower(${doiParam})` : ''}
-      )
+      )`}
       ORDER BY (
           ${doiParam ? `CASE WHEN lower(COALESCE(s.doi,'')) = lower(${doiParam}) THEN 100 ELSE 0 END +` : ''}
           CASE WHEN ${q} <> '' AND (lower(COALESCE(s.title_ar,'')) = lower(${q})
                                  OR lower(COALESCE(s.title_en,'')) = lower(${q})) THEN 10.0
                WHEN ${q} <> '' AND (${ilikeAny(`COALESCE(s.title_ar,'')`)}
                                  OR ${ilikeAny(`COALESCE(s.title_en,'')`)}) THEN 4.0
+               WHEN fm.title_hit THEN 3.0
                ELSE 0 END
-        + COALESCE(am.author_sim, 0)  * 3.0
-        + COALESCE(km.keyword_sim, 0) * 2.5
+        + CASE WHEN fm.author_hit OR fm.supervisor_hit THEN 1 ELSE COALESCE(am.author_sim, 0) END * 3.0
+        + CASE WHEN fm.keywords_hit THEN 1 ELSE COALESCE(km.keyword_sim, 0) END * 2.5
         + CASE WHEN ${q} <> '' AND (${ilikeAny(`COALESCE(s.abstract_ar,'')`)}
                                  OR ${ilikeAny(`COALESCE(s.abstract_en,'')`)}) THEN 2.0 ELSE 0 END
         + COALESCE(sem.similarity, 0) * 2.0
@@ -378,14 +402,14 @@ export class SearchService {
 
   /** Similar-research recommendations with an explanation for each (spec §13). */
   async similar(researchId: string, limit = 6, isUniversityMember = false, isAdmin = false): Promise<Array<{
-    id: string; titleAr: string | null; titleEn: string | null; publicationYear: number | null;
+    id: string; titleAr: string | null; titleEn: string | null; language: string; publicationYear: number | null;
     similarity: number; reasons: string[];
   }>> {
     const levels = this.visibleAccessLevels(isUniversityMember, isAdmin);
     const rows = await this.dataSource.query<Array<Record<string, unknown>>>(
       `WITH source AS (SELECT id, faculty_id, department_id, research_type, abstract_embedding FROM research WHERE id = $1),
             candidate AS (
-              SELECT r.id, r.title_ar, r.title_en, r.publication_year, r.faculty_id, r.department_id, r.research_type,
+              SELECT r.id, r.title_ar, r.title_en, r.language, r.publication_year, r.faculty_id, r.department_id, r.research_type,
                      1 - (r.abstract_embedding <=> (SELECT abstract_embedding FROM source)) AS similarity
               FROM research r, source s
               WHERE r.id <> s.id AND r.deleted_at IS NULL AND r.status = 'published'
@@ -414,6 +438,7 @@ export class SearchService {
         id: String(row.id),
         titleAr: (row.title_ar as string) ?? null,
         titleEn: (row.title_en as string) ?? null,
+        language: String(row.language),
         publicationYear: row.publication_year ? Number(row.publication_year) : null,
         similarity: Number(Number(row.similarity).toFixed(4)),
         reasons,
@@ -475,7 +500,7 @@ export class SearchService {
            ${input.researchId ? 'AND e.research_id = $6::uuid' : ''}
        )
        SELECT k.chunk_id, k.research_id, k.page_number, k.section_name, k.text, k.similarity,
-              COALESCE(r.title_ar, r.title_en) AS research_title,
+              ${writtenLanguageSql('r', 'title')} AS research_title,
               r.publication_year, f.name_ar AS faculty_name,
               COALESCE(ARRAY(
                 SELECT COALESCE(a.full_name_ar, a.full_name_en)
@@ -552,7 +577,7 @@ export class SearchService {
              ${researchParam ? `AND c.research_id = ${researchParam}` : ''}
          )
          SELECT k.chunk_id, k.research_id, k.page_number, k.section_name, k.text, k.rank,
-                COALESCE(r.title_ar, r.title_en) AS research_title,
+                ${writtenLanguageSql('r', 'title')} AS research_title,
                 r.publication_year, f.name_ar AS faculty_name,
                 COALESCE(ARRAY(
                   SELECT COALESCE(a.full_name_ar, a.full_name_en)

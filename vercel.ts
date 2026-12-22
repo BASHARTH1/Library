@@ -27,8 +27,8 @@ export const config: VercelConfig = {
       // can overrun that, so the limit leaves it room to finish.
       maxDuration: 300,
       memory: 1769,
-      // OcrService loads mupdf through new Function() to keep a real ESM import,
-      // and pdfjs loads its worker by path. File tracing cannot see either.
+      // mupdf loads its WebAssembly, and pdfjs its worker, by path at runtime,
+      // which file tracing cannot see.
       includeFiles: '{node_modules/mupdf/**,node_modules/pdfjs-dist/legacy/build/**}',
     },
   },

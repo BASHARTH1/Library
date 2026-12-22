@@ -7,7 +7,16 @@ const STRINGS = {
     appTitle: 'مستودع البحوث بالجامعة الخليجية',
     appShort: 'مستودع البحوث',
     university: 'الجامعة الخليجية',
-    searchPlaceholder: 'ابحث في البحوث بالعنوان أو المؤلف أو الموضوع…',
+    searchPlaceholder: 'ابحث بالعنوان أو الكلمات المفتاحية أو المؤلف أو المشرف أو المستخلص…',
+    searchIn: 'البحث في',
+    searchInAll: 'كل الحقول',
+    searchIn_title: 'العنوان',
+    searchIn_keywords: 'الكلمات المفتاحية',
+    searchIn_author: 'المؤلف',
+    searchIn_supervisor: 'المشرف',
+    searchIn_abstract: 'المستخلص',
+    showInArabic: 'عرض بالعربية',
+    showInEnglish: 'عرض بالإنجليزية',
     search: 'بحث',
     aiAssistant: 'المساعد البحثي الذكي',
     askRepository: 'اسأل المستودع',
@@ -147,7 +156,7 @@ const STRINGS = {
     untitled: 'بدون عنوان',
     previous: 'السابق',
     next: 'التالي',
-    searchTheses: 'ابحث بالعنوان أو المؤلف…',
+    searchTheses: 'ابحث بالعنوان أو الكلمات المفتاحية أو المؤلف أو المشرف أو المستخلص…',
     nothingHere: 'لا يوجد ما يُعرض.',
     loadFailed: 'تعذّر تحميل البيانات.',
     retry: 'إعادة المحاولة',
@@ -174,6 +183,10 @@ const STRINGS = {
     publicationYear: 'سنة النشر',
     degreeLabel: 'الدرجة العلمية',
     doiLabel: 'معرّف DOI',
+    thesisLanguage: 'لغة الرسالة (تظهر بها للزوار)',
+    languageUndecided: 'غير محددة (تظهر بالعربية)',
+    languageAr: 'العربية',
+    languageEn: 'الإنجليزية',
     accessLevel: 'مستوى الوصول',
     embargoUntil: 'محجوب حتى',
     optional: 'اختياري',
@@ -244,7 +257,16 @@ const STRINGS = {
     appTitle: 'Gulf University Research Repository',
     appShort: 'Research Repository',
     university: 'Gulf University',
-    searchPlaceholder: 'Search research by title, author or topic…',
+    searchPlaceholder: 'Search by title, keywords, author, supervisor or abstract…',
+    searchIn: 'Search in',
+    searchInAll: 'All fields',
+    searchIn_title: 'Title',
+    searchIn_keywords: 'Keywords',
+    searchIn_author: 'Author',
+    searchIn_supervisor: 'Supervisor',
+    searchIn_abstract: 'Abstract',
+    showInArabic: 'Show in Arabic',
+    showInEnglish: 'Show in English',
     search: 'Search',
     aiAssistant: 'AI Research Assistant',
     askRepository: 'Ask the repository',
@@ -384,7 +406,7 @@ const STRINGS = {
     untitled: 'Untitled',
     previous: 'Previous',
     next: 'Next',
-    searchTheses: 'Search by title or author…',
+    searchTheses: 'Search by title, keywords, author, supervisor or abstract…',
     nothingHere: 'Nothing to show.',
     loadFailed: 'The data could not be loaded.',
     retry: 'Retry',
@@ -411,6 +433,10 @@ const STRINGS = {
     publicationYear: 'Publication year',
     degreeLabel: 'Degree',
     doiLabel: 'DOI',
+    thesisLanguage: 'Thesis language (shown to visitors in it)',
+    languageUndecided: 'Not set (shown in Arabic)',
+    languageAr: 'Arabic',
+    languageEn: 'English',
     accessLevel: 'Access level',
     embargoUntil: 'Embargoed until',
     optional: 'optional',
@@ -521,10 +547,25 @@ export class I18nService {
     document.documentElement.dir = this.dir();
   }
 
-  /** Prefer the title in the active locale, falling back to whichever exists. */
-  title(item: { title_ar?: string | null; title_en?: string | null; titleAr?: string | null; titleEn?: string | null }): string {
-    const ar = item.title_ar ?? item.titleAr ?? null;
-    const en = item.title_en ?? item.titleEn ?? null;
-    return this.locale() === 'ar' ? (ar ?? en ?? '') : (en ?? ar ?? '');
+  /**
+   * The language a thesis is presented in: the one it was written in, whatever the
+   * interface language. Mixed and undetected ones count as Arabic, like most of the
+   * corpus. Mirrored on the server by displayTitle().
+   */
+  writtenLanguage(item: { language: string }): Locale {
+    return item.language === 'en' ? 'en' : 'ar';
+  }
+
+  /** The value in the given language, or in the other one when it is missing. */
+  pick(language: Locale, ar: string | null | undefined, en: string | null | undefined): string {
+    return (language === 'en' ? en || ar : ar || en) || '';
+  }
+
+  /** The title in the language the thesis was written in. */
+  title(item: {
+    language: string;
+    title_ar?: string | null; title_en?: string | null; titleAr?: string | null; titleEn?: string | null;
+  }): string {
+    return this.pick(this.writtenLanguage(item), item.title_ar ?? item.titleAr, item.title_en ?? item.titleEn);
   }
 }

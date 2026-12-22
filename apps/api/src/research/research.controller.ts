@@ -16,6 +16,7 @@ import type { Response } from 'express';
 import { AiUsageGuard } from '../auth/auth.guards';
 import { ResearchService } from './research.service';
 import { SearchService, type SearchFilters } from '../search/search.service';
+import { isSearchField } from '../search/field-match';
 import { ChatService } from '../chat/chat.service';
 import {
   CurrentUser,
@@ -67,6 +68,7 @@ export class ResearchController {
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
     @Query('semantic') semantic?: string,
+    @Query('field') field?: string,
     @CurrentUser() user?: AuthenticatedUser | null,
   ) {
     const filters: SearchFilters = {};
@@ -81,6 +83,7 @@ export class ResearchController {
       limit: limit ? Number(limit) : 20,
       offset: offset ? Number(offset) : 0,
       semantic: semantic !== 'false',
+      field: isSearchField(field) ? field : undefined,
       isUniversityMember: user?.isUniversityMember ?? false,
       isAdmin: user?.isAdmin ?? false,
     });

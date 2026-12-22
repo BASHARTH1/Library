@@ -9,7 +9,7 @@ import {
   type SimilarResearch,
 } from '../../core/api.service';
 import { ChatService, type ChatFinal } from '../../core/chat.service';
-import { I18nService } from '../../core/i18n.service';
+import { I18nService, type Locale } from '../../core/i18n.service';
 
 interface ChatTurn {
   question: string;
@@ -53,6 +53,27 @@ export class ResearchPage {
 
   readonly researchId = signal('');
 
+  /** Titles, abstract and keywords open in the thesis's own language; this shows the other one. */
+  readonly translated = signal(false);
+
+  readonly shownLanguage = computed<Locale>(() => {
+    const r = this.research();
+    const written = r ? this.i18n.writtenLanguage(r) : 'ar';
+    if (!this.translated()) return written;
+    return written === 'ar' ? 'en' : 'ar';
+  });
+
+  readonly hasBothLanguages = computed(() => {
+    const r = this.research();
+    return Boolean(r && ((r.title_ar && r.title_en) || (r.abstract_ar && r.abstract_en)));
+  });
+
+  readonly keywords = computed(() => {
+    const all = this.research()?.keywords ?? [];
+    const shown = all.filter((k) => k.language === this.shownLanguage());
+    return shown.length > 0 ? shown : all;
+  });
+
   readonly viewerUrl = computed<SafeResourceUrl | null>(() => {
     const id = this.researchId();
     if (!id) return null;
@@ -80,6 +101,7 @@ export class ResearchPage {
       this.turns.set([]);
       this.conversationId.set(undefined);
       this.viewerPage.set(1);
+      this.translated.set(false);
 
       this.api.research(id).subscribe({
         next: (r) => { this.research.set(r); this.loading.set(false); },
@@ -95,15 +117,13 @@ export class ResearchPage {
 
   title(): string {
     const r = this.research();
-    return r ? this.i18n.title(r) : '';
+    return r ? this.i18n.pick(this.shownLanguage(), r.title_ar, r.title_en) : '';
   }
 
   abstract(): string | null {
     const r = this.research();
     if (!r) return null;
-    return this.i18n.locale() === 'ar'
-      ? (r.abstract_ar ?? r.abstract_en)
-      : (r.abstract_en ?? r.abstract_ar);
+    return this.i18n.pick(this.shownLanguage(), r.abstract_ar, r.abstract_en) || null;
   }
 
   authorsOnly(): ResearchDetail['authors'] {

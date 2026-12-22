@@ -35,20 +35,12 @@ RULES:
 7. If a region is genuinely unreadable, write [غير واضح] and continue.
 8. Output nothing except the transcribed page text — no preamble, no commentary.`;
 
-  /**
-   * mupdf is ESM-only and this app compiles to CommonJS, so a static import
-   * would be downlevelled to require() and fail at runtime. The Function
-   * wrapper keeps a genuine dynamic import() in the emitted JavaScript.
-   */
+  /** Loaded on first use: only OCR needs it, and its WebAssembly build is large. */
   private static mupdfPromise: Promise<typeof MuPdf> | null = null;
 
   private static loadMuPdf(): Promise<typeof MuPdf> {
-    if (OcrService.mupdfPromise === null) {
-      const dynamicImport = new Function('specifier', 'return import(specifier)') as (
-        specifier: string,
-      ) => Promise<typeof MuPdf>;
-      OcrService.mupdfPromise = dynamicImport('mupdf');
-    }
+    // ESM-only: stays a real import() because tsconfig's module is node20.
+    OcrService.mupdfPromise ??= import('mupdf');
     return OcrService.mupdfPromise;
   }
 

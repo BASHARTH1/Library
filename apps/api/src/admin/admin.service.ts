@@ -14,6 +14,7 @@ import type { RoleCode } from '../auth/auth.types';
 import type { AppConfig } from '../config/configuration';
 import { R2_SCHEME, isR2Configured, presignR2Put } from '../files/r2';
 import { IngestService, MIME, kindOf, normalizeName } from '../ingest/ingest.service';
+import { fieldConditions } from '../search/field-match';
 import type {
   CreateThesisDto,
   CreateUserDto,
@@ -42,6 +43,7 @@ const DETAIL_COLUMNS: Record<string, string> = {
   researchType: 'research_type',
   publicationType: 'publication_type',
   doi: 'doi',
+  language: 'language',
   accessLevel: 'access_level',
   embargoUntil: 'embargo_until',
   isFeatured: 'is_featured',
@@ -126,11 +128,8 @@ export class AdminService {
       where.push(`r.status = $${params.length}::research_status`);
     }
     if (options.q?.trim()) {
-      params.push(`%${options.q.trim()}%`);
-      const like = `$${params.length}`;
-      where.push(`(r.title_ar ILIKE ${like} OR r.title_en ILIKE ${like} OR EXISTS (
-        SELECT 1 FROM research_authors ra JOIN authors a ON a.id = ra.author_id
-        WHERE ra.research_id = r.id AND (a.full_name_ar ILIKE ${like} OR a.full_name_en ILIKE ${like})))`);
+      const push = (value: unknown): string => `$${params.push(value)}`;
+      where.push(`(${Object.values(fieldConditions('r', options.q, push)).join(' OR ')})`);
     }
     const clause = where.join(' AND ');
 
@@ -138,7 +137,7 @@ export class AdminService {
       `SELECT count(*) AS total FROM research r WHERE ${clause}`, params);
 
     const items = await this.dataSource.query(
-      `SELECT r.id, r.title_ar, r.title_en, r.status, r.access_level, r.publication_year, r.total_pages,
+      `SELECT r.id, r.title_ar, r.title_en, r.language, r.status, r.access_level, r.publication_year, r.total_pages,
               r.created_at, r.deleted_at, f.name_ar AS faculty_name,
               (SELECT original_filename FROM research_files rf
                  WHERE rf.research_id = r.id AND rf.is_canonical ORDER BY rf.created_at DESC LIMIT 1) AS filename,

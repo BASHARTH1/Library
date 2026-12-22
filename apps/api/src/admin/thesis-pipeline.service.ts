@@ -11,7 +11,7 @@ import type { AppConfig } from '../config/configuration';
 import { getR2Object, isR2Path } from '../files/r2';
 import { GeminiService } from '../gemini/gemini.service';
 import { assessPage } from '../ingest/arabic-quality';
-import { DocumentParserService, detectLanguage } from '../ingest/document-parser.service';
+import { DocumentParserService, dominantLanguage } from '../ingest/document-parser.service';
 import { IngestService, normalizeName } from '../ingest/ingest.service';
 import { OcrService } from '../ingest/ocr.service';
 import { cameFromSource } from '../ingest/provenance';
@@ -475,10 +475,12 @@ export class ThesisPipelineService {
 
       // The trigger on full_text rebuilds research.search_vector.
       await manager.query(
-        `UPDATE research SET full_text=$2, language=$3,
+        // A language the admin has already chosen is not overruled by detection.
+        `UPDATE research SET full_text=$2,
+           language = CASE WHEN language IN ('ar','en') THEN language ELSE $3::research_language END,
            text_source = CASE WHEN $4 THEN 'vision_ocr'::text_source_kind ELSE text_source END
          WHERE id=$1`,
-        [researchId, fullText, detectLanguage(fullText), rows.some((p) => p.text_source === 'vision_ocr')],
+        [researchId, fullText, dominantLanguage(fullText), rows.some((p) => p.text_source === 'vision_ocr')],
       );
 
       const sectionIds = new Map<string, string>();

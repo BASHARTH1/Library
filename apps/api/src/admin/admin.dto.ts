@@ -15,6 +15,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { ROLES, type RoleCode } from '../auth/auth.types';
@@ -47,6 +48,8 @@ export class ThesisDetailsDto {
   @IsOptional() @IsString() @MaxLength(100) researchType?: string | null;
   @IsOptional() @IsString() @MaxLength(100) publicationType?: string | null;
   @IsOptional() @IsString() @MaxLength(200) doi?: string | null;
+  /** The language it was written in, which is the one it is shown in. Cannot be cleared. */
+  @ValidateIf((_, value) => value !== undefined) @IsIn(['ar', 'en']) language?: 'ar' | 'en';
   @IsOptional() @IsIn(ACCESS_LEVELS) accessLevel?: AccessLevel;
   @IsOptional() @IsDateString() embargoUntil?: string | null;
   @IsOptional() @IsBoolean() isFeatured?: boolean;

@@ -33,6 +33,8 @@ interface Form {
   departmentId: string;
   degree: string;
   doi: string;
+  /** '' while undecided, which leaves the stored value alone. */
+  language: string;
   accessLevel: string;
   embargoUntil: string;
   authors: string;
@@ -175,6 +177,12 @@ const commaList = (value: string): string[] => value.split(/[,،\n]/).map((v) =>
             <input class="input" name="degree" [ngModel]="form().degree" (ngModelChange)="set('degree', $event)" /></label>
           <label><span class="small muted">{{ i18n.t('doiLabel') }}</span>
             <input class="input" name="doi" dir="ltr" [ngModel]="form().doi" (ngModelChange)="set('doi', $event)" /></label>
+          <label><span class="small muted">{{ i18n.t('thesisLanguage') }}</span>
+            <select class="select" name="language" [ngModel]="form().language" (ngModelChange)="set('language', $event)">
+              @if (!form().language) { <option value="">{{ i18n.t('languageUndecided') }}</option> }
+              <option value="ar">{{ i18n.t('languageAr') }}</option>
+              <option value="en">{{ i18n.t('languageEn') }}</option>
+            </select></label>
 
           <label><span class="small muted">{{ i18n.t('accessLevel') }}</span>
             <select class="select" name="accessLevel" [ngModel]="form().accessLevel" (ngModelChange)="set('accessLevel', $event)">
@@ -240,7 +248,7 @@ export class AdminThesis implements OnDestroy {
   readonly faculties = signal<FacultyRow[]>([]);
   readonly form = signal<Form>({
     titleAr: '', titleEn: '', abstractAr: '', abstractEn: '', publicationYear: '',
-    facultyId: '', departmentId: '', degree: '', doi: '', accessLevel: 'public', embargoUntil: '',
+    facultyId: '', departmentId: '', degree: '', doi: '', language: '', accessLevel: 'public', embargoUntil: '',
     authors: '', supervisors: '', keywordsAr: '', keywordsEn: '',
   });
 
@@ -320,6 +328,7 @@ export class AdminThesis implements OnDestroy {
       departmentId: t.department_id ?? '',
       degree: t.degree ?? '',
       doi: t.doi ?? '',
+      language: t.language === 'ar' || t.language === 'en' ? t.language : '',
       accessLevel: t.access_level,
       embargoUntil: t.embargo_until?.slice(0, 10) ?? '',
       authors: t.authors.join('\n'),
@@ -378,6 +387,7 @@ export class AdminThesis implements OnDestroy {
       departmentId: f.departmentId || null,
       degree: f.degree.trim() || null,
       doi: f.doi.trim() || null,
+      language: f.language || undefined,
       accessLevel: f.accessLevel,
       embargoUntil: f.accessLevel === 'embargoed' ? f.embargoUntil || null : null,
       authors: lines(f.authors),

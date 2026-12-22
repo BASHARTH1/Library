@@ -4,7 +4,12 @@
   <a class="back-link small" routerLink="/search">← {{ i18n.t('backToSearch') }}</a>
 
   <article class="card research-head">
-    <h1>{{ title() }}</h1>
+    <h1 dir="auto">{{ title() }}</h1>
+    @if (hasBothLanguages()) {
+      <button type="button" class="btn btn-ghost btn-sm language-toggle" (click)="translated.set(!translated())">
+        {{ i18n.t(shownLanguage() === 'ar' ? 'showInEnglish' : 'showInArabic') }}
+      </button>
+    }
 
     <dl class="meta-grid">
       @if (authorsOnly().length) {
@@ -27,9 +32,9 @@
       @if (r.doi) { <div><dt>DOI</dt><dd>{{ r.doi }}</dd></div> }
     </dl>
 
-    @if (r.keywords.length) {
+    @if (keywords().length) {
       <div class="chips">
-        @for (k of r.keywords; track k.term) { <span class="chip">{{ k.term }}</span> }
+        @for (k of keywords(); track k.term) { <span class="chip">{{ k.term }}</span> }
       </div>
     }
 
@@ -41,7 +46,7 @@
   @if (abstract()) {
     <section class="card">
       <h2>{{ i18n.t('abstract') }}</h2>
-      <p class="abstract-text">{{ abstract() }}</p>
+      <p class="abstract-text" dir="auto">{{ abstract() }}</p>
     </section>
   }
 
@@ -162,7 +167,7 @@
           <h3>{{ i18n.t('similarResearch') }}</h3>
           @for (item of similar(); track item.id) {
             <div class="similar-item">
-              <a [routerLink]="['/research', item.id]">{{ similarTitle(item) }}</a>
+              <a dir="auto" [routerLink]="['/research', item.id]">{{ similarTitle(item) }}</a>
               <p class="small muted">
                 {{ item.publicationYear }} · {{ i18n.t('why') }}: {{ item.reasons.join(' · ') }}
               </p>

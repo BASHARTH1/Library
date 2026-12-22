@@ -44,7 +44,8 @@ export class DocumentParserService {
 
   /** Per-page PDF text via pdfjs, hardened against malicious documents. */
   private async parsePdf(path: string): Promise<ParsedDocument> {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // ESM-only, so this must stay a real import(). With tsconfig's module set to
+    // commonjs, tsc emits require() instead, which Vercel's Node runtime rejects.
     const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
     const data = new Uint8Array(await readFile(path));
 
@@ -164,4 +165,16 @@ export function detectLanguage(text: string): 'ar' | 'en' | 'mixed' | 'unknown' 
   if (ratio > 0.85) return 'ar';
   if (ratio < 0.15) return 'en';
   return 'mixed';
+}
+
+/**
+ * The one language a thesis is written in, judged over its whole text. An Arabic
+ * thesis with a long English abstract and bibliography is still an Arabic thesis,
+ * which detectLanguage() would call mixed.
+ */
+export function dominantLanguage(text: string): 'ar' | 'en' | 'unknown' {
+  const arabic = (text.match(/[\u0600-\u06FF]/g) ?? []).length;
+  const latin = (text.match(/[A-Za-z]/g) ?? []).length;
+  if (arabic + latin < 50) return 'unknown';
+  return arabic >= latin ? 'ar' : 'en';
 }

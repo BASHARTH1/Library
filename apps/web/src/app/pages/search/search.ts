@@ -2,7 +2,9 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService, type Facets, type SearchHit, type SearchResponse, type Stats } from '../../core/api.service';
-import { I18nService } from '../../core/i18n.service';
+import { I18nService, type StringKey } from '../../core/i18n.service';
+
+const FIELDS = ['title', 'keywords', 'author', 'supervisor', 'abstract'] as const;
 
 @Component({
   selector: 'app-search',
@@ -16,7 +18,10 @@ export class SearchPage {
   private readonly router = inject(Router);
   readonly i18n = inject(I18nService);
 
+  readonly fields = FIELDS;
   readonly query = signal('');
+  /** The one part of the record to search; empty searches everything. */
+  readonly field = signal('');
   readonly facultyId = signal('');
   readonly year = signal('');
   readonly language = signal('');
@@ -36,6 +41,7 @@ export class SearchPage {
     this.api.stats().subscribe({ next: (s) => this.stats.set(s) });
     this.route.queryParamMap.subscribe((params) => {
       this.query.set(params.get('q') ?? '');
+      this.field.set(params.get('field') ?? '');
       this.facultyId.set(params.get('facultyId') ?? '');
       this.year.set(params.get('year') ?? '');
       this.language.set(params.get('language') ?? '');
@@ -47,6 +53,7 @@ export class SearchPage {
     this.loading.set(true);
     this.api
       .search(this.query(), {
+        field: this.field(),
         facultyId: this.facultyId(),
         year: this.year(),
         language: this.language(),
@@ -61,6 +68,7 @@ export class SearchPage {
     void this.router.navigate(['/search'], {
       queryParams: {
         q: this.query() || null,
+        field: this.field() || null,
         facultyId: this.facultyId() || null,
         year: this.year() || null,
         language: this.language() || null,
@@ -68,14 +76,15 @@ export class SearchPage {
     });
   }
 
+  fieldKey(field: (typeof FIELDS)[number]): StringKey {
+    return `searchIn_${field}`;
+  }
+
   title(hit: SearchHit): string {
     return this.i18n.title(hit);
   }
 
   abstract(hit: SearchHit): string {
-    const text = this.i18n.locale() === 'ar'
-      ? (hit.abstractAr ?? hit.abstractEn)
-      : (hit.abstractEn ?? hit.abstractAr);
-    return (text ?? '').slice(0, 260);
+    return this.i18n.pick(this.i18n.writtenLanguage(hit), hit.abstractAr, hit.abstractEn).slice(0, 260);
   }
 }

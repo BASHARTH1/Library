@@ -5,7 +5,13 @@
     name="q"
     [ngModel]="query()"
     (ngModelChange)="query.set($event)"
-    [placeholder]="i18n.t('searchPlaceholder')" />
+    [placeholder]="i18n.t('searchPlaceholder')"
+    [attr.aria-label]="i18n.t('search')" />
+  <select class="select" name="field" [attr.aria-label]="i18n.t('searchIn')"
+          [ngModel]="field()" (ngModelChange)="field.set($event); apply()">
+    <option value="">{{ i18n.t('searchInAll') }}</option>
+    @for (f of fields; track f) { <option [value]="f">{{ i18n.t(fieldKey(f)) }}</option> }
+  </select>
   <button class="btn" type="submit">{{ i18n.t('search') }}</button>
 </form>
 
@@ -79,7 +85,7 @@
         <div class="grid">
           @for (hit of r.hits; track hit.id) {
             <article class="card hit">
-              <h3><a [routerLink]="['/research', hit.id]">{{ title(hit) }}</a></h3>
+              <h3 dir="auto"><a [routerLink]="['/research', hit.id]">{{ title(hit) }}</a></h3>
               <p class="muted small">
                 @if (hit.authors.length) { <span>{{ hit.authors.join('، ') }}</span> · }
                 @if (hit.facultyName) { <span>{{ hit.facultyName }}</span> · }
@@ -88,7 +94,7 @@
               </p>
 
               @if (abstract(hit)) {
-                <p class="hit-abstract">{{ abstract(hit) }}…</p>
+                <p class="hit-abstract" dir="auto">{{ abstract(hit) }}…</p>
               }
 
               @if (hit.matchedChunk; as chunk) {

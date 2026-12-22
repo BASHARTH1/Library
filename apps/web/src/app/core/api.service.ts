@@ -76,6 +76,7 @@ export interface ResearchDetail {
 
 export interface SimilarResearch {
   id: string;
+  language: string;
   titleAr: string | null;
   titleEn: string | null;
   publicationYear: number | null;

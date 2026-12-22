@@ -31,6 +31,7 @@ export interface PipelineState {
 
 export interface ThesisRow {
   id: string;
+  language: string;
   title_ar: string | null;
   title_en: string | null;
   status: ThesisStatus;
@@ -46,6 +47,7 @@ export interface ThesisRow {
 
 export interface ThesisDetail {
   id: string;
+  language: string;
   title_ar: string | null;
   title_en: string | null;
   abstract_ar: string | null;
@@ -80,6 +82,7 @@ export interface ThesisDetails {
   departmentId?: string | null;
   degree?: string | null;
   doi?: string | null;
+  language?: string;
   accessLevel?: string;
   embargoUntil?: string | null;
   authors?: string[];
